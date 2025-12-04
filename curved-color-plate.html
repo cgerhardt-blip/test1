@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Farbvisualisierung – Autolack</title>
+  <style>
+    /* ==============================================
+       CSS VARIABLEN & RESET
+       ============================================== */
+    :root {
+      --base-color: #1C1B17;
+      --highlight-intensity: 0.4;
+      --ambient-color: rgba(255, 255, 255, 0);
+      --shadow-strength: 0.3;
+      --contrast: 1;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    /* ==============================================
+       HAUPTCONTAINER
+       ============================================== */
+    .color-visualization {
+      max-width: 600px;
+      width: 100%;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+      padding: 30px;
+      overflow: hidden;
+    }
+
+    /* ==============================================
+       LICHT-SWITCHER (Tabs)
+       ============================================== */
+    .light-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 24px;
+      justify-content: center;
+    }
+
+    .light-btn {
+      padding: 10px 16px;
+      border: 2px solid #ddd;
+      background: #fff;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: #555;
+      transition: all 0.3s ease;
+    }
+
+    .light-btn:hover {
+      border-color: #999;
+      background: #f9f9f9;
+    }
+
+    .light-btn.active {
+      border-color: #333;
+      background: #333;
+      color: #fff;
+    }
+
+    /* ==============================================
+       3D SZENE CONTAINER
+       ============================================== */
+    .plate-scene {
+      perspective: 1000px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 40px 20px;
+      background: linear-gradient(180deg, #e8e8e8 0%, #d0d0d0 100%);
+      border-radius: 12px;
+      margin-bottom: 24px;
+      min-height: 280px;
+    }
+
+    /* ==============================================
+       CURVED COLOR PLATE (3D Farbkarte)
+       ============================================== */
+    .curved-plate {
+      width: 100%;
+      max-width: 420px;
+      height: 180px;
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(12deg) rotateY(-8deg);
+      transition: transform 0.15s ease-out;
+      cursor: grab;
+    }
+
+    .curved-plate:active {
+      cursor: grabbing;
+    }
+
+    /* Hauptfläche der Platte */
+    .plate-surface {
+      position: absolute;
+      inset: 0;
+      background: var(--base-color);
+      border-radius: 12px;
+      transform-style: preserve-3d;
+      overflow: hidden;
+      /* Leichte Wölbung durch Schatten simulieren */
+      box-shadow:
+        inset 0 -40px 60px -30px rgba(0, 0, 0, calc(var(--shadow-strength) * 0.5)),
+        inset 0 40px 60px -30px rgba(255, 255, 255, calc(var(--highlight-intensity) * 0.3));
+      filter: contrast(var(--contrast));
+    }
+
+    /* ==============================================
+       METALLIC-EFFEKT LAYER
+       ============================================== */
+
+    /* Basis Metallic-Glitzer (feine Körnung) */
+    .plate-surface::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        repeating-radial-gradient(
+          circle at 50% 50%,
+          transparent 0,
+          transparent 1px,
+          rgba(255, 255, 255, 0.03) 1px,
+          rgba(255, 255, 255, 0.03) 2px
+        ),
+        repeating-linear-gradient(
+          45deg,
+          transparent 0,
+          transparent 2px,
+          rgba(255, 255, 255, 0.02) 2px,
+          rgba(255, 255, 255, 0.02) 4px
+        );
+      background-size: 4px 4px, 6px 6px;
+      opacity: 0.8;
+      mix-blend-mode: overlay;
+      pointer-events: none;
+      border-radius: inherit;
+    }
+
+    /* Metallic Highlight Sweep */
+    .plate-surface::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        135deg,
+        transparent 0%,
+        transparent 30%,
+        rgba(255, 255, 255, calc(var(--highlight-intensity) * 0.25)) 45%,
+        rgba(255, 255, 255, calc(var(--highlight-intensity) * 0.4)) 50%,
+        rgba(255, 255, 255, calc(var(--highlight-intensity) * 0.25)) 55%,
+        transparent 70%,
+        transparent 100%
+      );
+      opacity: 1;
+      mix-blend-mode: overlay;
+      pointer-events: none;
+      border-radius: inherit;
+      transition: opacity 0.3s ease;
+    }
+
+    /* Zusätzlicher Metallic-Flake Layer */
+    .metallic-flakes {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image:
+        radial-gradient(ellipse 1px 1px at 20% 30%, rgba(255,255,255,0.4), transparent),
+        radial-gradient(ellipse 1px 1px at 40% 60%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(ellipse 1px 1px at 60% 20%, rgba(255,255,255,0.35), transparent),
+        radial-gradient(ellipse 1px 1px at 80% 70%, rgba(255,255,255,0.25), transparent),
+        radial-gradient(ellipse 1px 1px at 10% 80%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(ellipse 1px 1px at 90% 40%, rgba(255,255,255,0.35), transparent),
+        radial-gradient(ellipse 1px 1px at 30% 90%, rgba(255,255,255,0.2), transparent),
+        radial-gradient(ellipse 1px 1px at 70% 10%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(ellipse 1px 1px at 50% 50%, rgba(255,255,255,0.25), transparent),
+        radial-gradient(ellipse 1px 1px at 15% 45%, rgba(255,255,255,0.35), transparent),
+        radial-gradient(ellipse 1px 1px at 85% 25%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(ellipse 1px 1px at 25% 75%, rgba(255,255,255,0.25), transparent);
+      opacity: 0.6;
+      mix-blend-mode: overlay;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    /* Metallic Noise Pattern */
+    .metallic-noise {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+      background-size: 150px 150px;
+      opacity: 0.08;
+      mix-blend-mode: overlay;
+      pointer-events: none;
+    }
+
+    /* Ambient Light Overlay */
+    .ambient-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--ambient-color);
+      mix-blend-mode: color;
+      pointer-events: none;
+      transition: background 0.4s ease;
+    }
+
+    /* ==============================================
+       KANTEN (3D Tiefe)
+       ============================================== */
+    .plate-edge-bottom {
+      position: absolute;
+      bottom: -8px;
+      left: 4px;
+      right: 4px;
+      height: 8px;
+      background: linear-gradient(to bottom,
+        color-mix(in srgb, var(--base-color) 70%, black),
+        color-mix(in srgb, var(--base-color) 50%, black)
+      );
+      transform: rotateX(-90deg);
+      transform-origin: top;
+      border-radius: 0 0 4px 4px;
+    }
+
+    .plate-edge-right {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      right: -6px;
+      width: 6px;
+      background: linear-gradient(to right,
+        color-mix(in srgb, var(--base-color) 60%, black),
+        color-mix(in srgb, var(--base-color) 40%, black)
+      );
+      transform: rotateY(90deg);
+      transform-origin: left;
+      border-radius: 0 4px 4px 0;
+    }
+
+    /* Schatten unter der Platte */
+    .plate-shadow {
+      position: absolute;
+      bottom: -30px;
+      left: 10%;
+      right: 10%;
+      height: 20px;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0.25) 0%, transparent 70%);
+      filter: blur(8px);
+      transform: rotateX(90deg);
+    }
+
+    /* ==============================================
+       LICHTSITUATIONEN
+       ============================================== */
+
+    /* Tageslicht (Standard) */
+    .light-daylight {
+      --highlight-intensity: 0.45;
+      --ambient-color: rgba(255, 253, 240, 0.05);
+      --shadow-strength: 0.3;
+      --contrast: 1.05;
+    }
+
+    /* Werkstatt-LED 6500K */
+    .light-workshop {
+      --highlight-intensity: 0.55;
+      --ambient-color: rgba(230, 240, 255, 0.08);
+      --shadow-strength: 0.35;
+      --contrast: 1.1;
+    }
+
+    /* Bewölkt / Diffus */
+    .light-cloudy {
+      --highlight-intensity: 0.2;
+      --ambient-color: rgba(200, 210, 220, 0.1);
+      --shadow-strength: 0.15;
+      --contrast: 0.95;
+    }
+
+    /* Schatten */
+    .light-shadow {
+      --highlight-intensity: 0.1;
+      --ambient-color: rgba(50, 60, 80, 0.15);
+      --shadow-strength: 0.5;
+      --contrast: 0.9;
+    }
+
+    /* ==============================================
+       HOVER EFFEKT
+       ============================================== */
+    .curved-plate:hover .metallic-flakes {
+      opacity: 0.9;
+    }
+
+    .curved-plate:hover .plate-surface::after {
+      opacity: 1.2;
+    }
+
+    /* ==============================================
+       SEO INFO BEREICH
+       ============================================== */
+    .color-info {
+      text-align: center;
+      padding: 20px 10px;
+    }
+
+    .color-info h2 {
+      font-size: 1.4rem;
+      color: #222;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    .color-info p {
+      font-size: 0.95rem;
+      color: #555;
+      line-height: 1.7;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .color-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 8px 16px;
+      background: #f5f5f5;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      color: #666;
+    }
+
+    .color-swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid #ddd;
+    }
+
+    /* ==============================================
+       RESPONSIVE DESIGN
+       ============================================== */
+    @media (max-width: 600px) {
+      .color-visualization {
+        padding: 20px 15px;
+        border-radius: 12px;
+      }
+
+      .plate-scene {
+        padding: 30px 15px;
+        min-height: 220px;
+      }
+
+      .curved-plate {
+        max-width: 320px;
+        height: 140px;
+      }
+
+      .light-switcher {
+        gap: 6px;
+      }
+
+      .light-btn {
+        padding: 8px 12px;
+        font-size: 11px;
+      }
+
+      .color-info h2 {
+        font-size: 1.2rem;
+      }
+
+      .color-info p {
+        font-size: 0.9rem;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .curved-plate {
+        max-width: 280px;
+        height: 120px;
+      }
+
+      .light-btn {
+        padding: 7px 10px;
+        font-size: 10px;
+      }
+    }
+
+    /* ==============================================
+       FINISH-VARIANTEN (Struktur für Erweiterung)
+       ============================================== */
+
+    /* Uni/Solid - keine Metallic-Effekte */
+    .finish-uni .metallic-flakes,
+    .finish-uni .metallic-noise {
+      display: none;
+    }
+
+    .finish-uni .plate-surface::before {
+      opacity: 0;
+    }
+
+    /* Matt - reduzierte Highlights */
+    .finish-matt .metallic-flakes,
+    .finish-matt .metallic-noise {
+      display: none;
+    }
+
+    .finish-matt .plate-surface::before {
+      opacity: 0;
+    }
+
+    .finish-matt .plate-surface::after {
+      opacity: 0.15;
+    }
+
+    .finish-matt .plate-surface {
+      box-shadow:
+        inset 0 -40px 60px -30px rgba(0, 0, 0, 0.2),
+        inset 0 40px 60px -30px rgba(255, 255, 255, 0.05);
+    }
+
+    /* Perleffekt - stärkere Farbschimmer */
+    .finish-pearl .plate-surface::after {
+      background: linear-gradient(
+        135deg,
+        transparent 0%,
+        rgba(255, 200, 220, 0.15) 25%,
+        rgba(200, 220, 255, 0.2) 50%,
+        rgba(220, 255, 200, 0.15) 75%,
+        transparent 100%
+      );
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============================================
+       HAUPTKOMPONENTE: 3D Farbvisualisierung
+       ============================================ -->
+  <div class="color-visualization" id="colorVisualization">
+
+    <!-- Licht-Switcher -->
+    <div class="light-switcher" id="lightSwitcher">
+      <button class="light-btn active" data-light="daylight">Tageslicht</button>
+      <button class="light-btn" data-light="workshop">Werkstatt-LED 6500K</button>
+      <button class="light-btn" data-light="cloudy">Bewölkt / Diffus</button>
+      <button class="light-btn" data-light="shadow">Schatten</button>
+    </div>
+
+    <!-- 3D Szene mit Farbplatte -->
+    <div class="plate-scene light-daylight" id="plateScene">
+      <div class="curved-plate" id="curvedPlate">
+        <div class="plate-surface" id="plateSurface">
+          <!-- Metallic-Effekt Layer -->
+          <div class="metallic-flakes"></div>
+          <div class="metallic-noise"></div>
+          <div class="ambient-overlay"></div>
+        </div>
+        <!-- 3D Kanten -->
+        <div class="plate-edge-bottom"></div>
+        <div class="plate-edge-right"></div>
+        <!-- Schatten -->
+        <div class="plate-shadow"></div>
+      </div>
+    </div>
+
+    <!-- SEO Info-Bereich -->
+    <div class="color-info" id="colorInfo">
+      <!-- Wird dynamisch befüllt -->
+    </div>
+
+  </div>
+
+  <script>
+    /* ==============================================
+       FARBDATEN-OBJEKT
+       ==============================================
+       Dieses Objekt enthält alle Farbinformationen.
+       Später kann es durch Shopify Metafields oder
+       JSON-Daten ersetzt werden.
+    */
+    const colorData = {
+      manufacturer: "Alfa Romeo",
+      code: "607B",
+      name: "Grigio Antracite Metallic",
+      hex: "#1C1B17",
+      finish: "metallic" // Mögliche Werte: "metallic", "uni", "matt", "pearl"
+    };
+
+    /* ==============================================
+       INITIALISIERUNG
+       ============================================== */
+    document.addEventListener('DOMContentLoaded', () => {
+      initColorVisualization(colorData);
+    });
+
+    /**
+     * Hauptinitialisierung der Farbvisualisierung
+     * @param {Object} data - Das Farbdaten-Objekt
+     */
+    function initColorVisualization(data) {
+      applyBaseColor(data.hex);
+      applyFinishType(data.finish);
+      renderColorInfo(data);
+      initLightSwitcher();
+      initInteractiveRotation();
+    }
+
+    /* ==============================================
+       BASISFARBE ANWENDEN
+       ============================================== */
+    /**
+     * Setzt die Basisfarbe der Platte
+     * @param {string} hexColor - HEX-Farbwert (z.B. "#1C1B17")
+     */
+    function applyBaseColor(hexColor) {
+      document.documentElement.style.setProperty('--base-color', hexColor);
+
+      // Farbswatch im Badge
+      const swatch = document.querySelector('.color-swatch');
+      if (swatch) {
+        swatch.style.backgroundColor = hexColor;
+      }
+    }
+
+    /* ==============================================
+       FINISH-TYP ANWENDEN
+       ============================================== */
+    /**
+     * Wendet den Finish-Typ an (metallic, uni, matt, pearl)
+     * @param {string} finish - Der Finish-Typ
+     */
+    function applyFinishType(finish) {
+      const plate = document.getElementById('curvedPlate');
+
+      // Entferne alle Finish-Klassen
+      plate.classList.remove('finish-metallic', 'finish-uni', 'finish-matt', 'finish-pearl');
+
+      // Füge die entsprechende Klasse hinzu
+      // Hinweis: "metallic" ist der Standard und benötigt keine extra Klasse,
+      // da die Effekte im Basis-CSS definiert sind.
+      // Für andere Finishes werden Klassen hinzugefügt, die die Effekte überschreiben.
+      switch(finish) {
+        case 'uni':
+        case 'solid':
+          plate.classList.add('finish-uni');
+          break;
+        case 'matt':
+        case 'matte':
+          plate.classList.add('finish-matt');
+          break;
+        case 'pearl':
+        case 'perleffekt':
+          plate.classList.add('finish-pearl');
+          break;
+        case 'metallic':
+        default:
+          // Standard: Metallic-Effekte sind bereits aktiv
+          plate.classList.add('finish-metallic');
+          break;
+      }
+    }
+
+    /* ==============================================
+       LICHT-SWITCHER
+       ============================================== */
+    function initLightSwitcher() {
+      const buttons = document.querySelectorAll('.light-btn');
+      const scene = document.getElementById('plateScene');
+
+      buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          // Active-Status wechseln
+          buttons.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+
+          // Licht-Klasse wechseln
+          const lightType = btn.dataset.light;
+          scene.className = 'plate-scene'; // Reset
+          scene.classList.add(`light-${lightType}`);
+        });
+      });
+    }
+
+    /* ==============================================
+       INTERAKTIVE ROTATION (Maus/Touch)
+       ============================================== */
+    function initInteractiveRotation() {
+      const plate = document.getElementById('curvedPlate');
+      const scene = document.getElementById('plateScene');
+
+      // Basis-Rotation
+      const baseRotateX = 12;
+      const baseRotateY = -8;
+
+      // Maximale Rotation bei Interaktion
+      const maxTilt = 15;
+
+      // Desktop: Mausbewegung
+      scene.addEventListener('mousemove', (e) => {
+        const rect = scene.getBoundingClientRect();
+
+        // Position relativ zur Mitte (-0.5 bis 0.5)
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+
+        // Rotation berechnen
+        const rotateY = baseRotateY + (x * maxTilt * 2);
+        const rotateX = baseRotateX + (-y * maxTilt);
+
+        plate.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+      });
+
+      // Zurück zur Basis-Position
+      scene.addEventListener('mouseleave', () => {
+        plate.style.transform = `rotateX(${baseRotateX}deg) rotateY(${baseRotateY}deg)`;
+      });
+
+      // Mobile: Touch-Events
+      let touchActive = false;
+
+      scene.addEventListener('touchstart', (e) => {
+        touchActive = true;
+      }, { passive: true });
+
+      scene.addEventListener('touchmove', (e) => {
+        if (!touchActive) return;
+
+        const touch = e.touches[0];
+        const rect = scene.getBoundingClientRect();
+
+        const x = (touch.clientX - rect.left) / rect.width - 0.5;
+        const y = (touch.clientY - rect.top) / rect.height - 0.5;
+
+        const rotateY = baseRotateY + (x * maxTilt * 2);
+        const rotateX = baseRotateX + (-y * maxTilt);
+
+        plate.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+      }, { passive: true });
+
+      scene.addEventListener('touchend', () => {
+        touchActive = false;
+        plate.style.transform = `rotateX(${baseRotateX}deg) rotateY(${baseRotateY}deg)`;
+      });
+    }
+
+    /* ==============================================
+       SEO-INFOBEREICH RENDERN
+       ============================================== */
+    /**
+     * Rendert den SEO-Text dynamisch aus den Farbdaten
+     * @param {Object} data - Das Farbdaten-Objekt
+     */
+    function renderColorInfo(data) {
+      const container = document.getElementById('colorInfo');
+
+      // Finish-Text für deutsche Ausgabe
+      const finishTexts = {
+        metallic: 'Metallic-Lackierung',
+        uni: 'Uni-Lackierung',
+        matt: 'Matt-Lackierung',
+        pearl: 'Perleffekt-Lackierung'
+      };
+      const finishText = finishTexts[data.finish] || 'Lackierung';
+
+      container.innerHTML = `
+        <h2>${data.manufacturer} ${data.code} – ${data.name}</h2>
+        <p>
+          Diese interaktive Visualisierung zeigt den Originalfarbton
+          <strong>${data.name}</strong> (Farbcode: ${data.code}) von ${data.manufacturer}.
+          Bitte beachten Sie, dass die tatsächliche Farbwirkung je nach
+          Lichtverhältnissen und Monitoreinstellungen abweichen kann.
+          Testen Sie verschiedene Lichtsituationen, um einen realistischen Eindruck zu erhalten.
+        </p>
+        <p style="margin-top: 12px;">
+          Dieser Farbton ist als Autolack, Lackstift und Sprühdose für Ihr Fahrzeug erhältlich.
+        </p>
+        <div class="color-badge">
+          <span class="color-swatch" style="background-color: ${data.hex};"></span>
+          <span>${data.code} · ${data.hex} · ${finishText}</span>
+        </div>
+      `;
+    }
+
+    /* ==============================================
+       HILFSFUNKTION: Farbe dynamisch ändern
+       ==============================================
+       Diese Funktion kann aufgerufen werden, um die
+       Visualisierung mit neuen Farbdaten zu aktualisieren.
+    */
+    function updateColor(newColorData) {
+      applyBaseColor(newColorData.hex);
+      applyFinishType(newColorData.finish);
+      renderColorInfo(newColorData);
+    }
+
+    // Beispiel für spätere Verwendung:
+    // updateColor({
+    //   manufacturer: "BMW",
+    //   code: "475",
+    //   name: "Blacksapphire Metallic",
+    //   hex: "#1E1E28",
+    //   finish: "metallic"
+    // });
+
+  </script>
+
+  <!-- ==============================================
+       SHOPIFY INTEGRATION - HINWEISE
+       ==============================================
+
+       1. INTEGRATION IN SHOPIFY:
+          --------------------------------
+          - Erstelle einen neuen "Custom Liquid" oder "Custom HTML" Abschnitt
+            in deinem Theme unter Online Store > Themes > Customize.
+          - Alternativ: Bearbeite die Datei `sections/product-template.liquid`
+            oder erstelle eine neue Section-Datei.
+          - Kopiere den gesamten Inhalt dieses <style>-Blocks, <div>-Markups
+            und <script>-Blocks in deinen Section-Code.
+
+       2. FARBDATEN AUS METAFIELDS:
+          --------------------------------
+          Ersetze das colorData-Objekt durch Liquid-Variablen:
+
+          const colorData = {
+            manufacturer: "{{ product.metafields.custom.manufacturer }}",
+            code: "{{ product.metafields.custom.color_code }}",
+            name: "{{ product.metafields.custom.color_name }}",
+            hex: "{{ product.metafields.custom.hex_color }}",
+            finish: "{{ product.metafields.custom.finish_type }}"
+          };
+
+          Stelle sicher, dass du in Shopify Admin unter Settings > Custom data
+          die entsprechenden Metafield-Definitionen erstellt hast:
+          - custom.manufacturer (single line text)
+          - custom.color_code (single line text)
+          - custom.color_name (single line text)
+          - custom.hex_color (single line text)
+          - custom.finish_type (single line text)
+
+       3. ALTERNATIVE: JSON METAFIELD
+          --------------------------------
+          Du kannst auch ein einzelnes JSON-Metafield verwenden:
+
+          const colorData = {{ product.metafields.custom.color_data | json }};
+
+          Wobei color_data ein JSON-Metafield ist mit der Struktur:
+          {
+            "manufacturer": "Alfa Romeo",
+            "code": "607B",
+            "name": "Grigio Antracite Metallic",
+            "hex": "#1C1B17",
+            "finish": "metallic"
+          }
+
+       4. BULK-IMPORT:
+          --------------------------------
+          Für tausende Farben kannst du:
+          - Eine CSV-Datei mit allen Farbdaten erstellen
+          - Die Shopify Admin API oder eine App wie "Metafields Guru" nutzen
+          - Metafields per Bulk-Import den Produkten zuweisen
+
+       5. CONDITIONAL RENDERING:
+          --------------------------------
+          Um die Visualisierung nur bei Produkten mit Farbdaten anzuzeigen:
+
+          {% if product.metafields.custom.hex_color != blank %}
+            <!-- Color Visualization HTML hier -->
+          {% endif %}
+
+       ============================================== -->
+
+</body>
+</html>
